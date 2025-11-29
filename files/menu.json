@@ -1,0 +1,20 @@
+[
+  {
+    "id": 1,
+    "name": "アメリカーノ",
+    "price": 450,
+    "image": "https://via.placeholder.com/200x150?text=Americano"
+  },
+  {
+    "id": 2,
+    "name": "特製ハンバーグ定食",
+    "price": 980,
+    "image": "https://via.placeholder.com/200x150?text=Hamburg"
+  },
+  {
+    "id": 3,
+    "name": "チーズケーキ",
+    "price": 550,
+    "image": "https://via.placeholder.com/200x150?text=Cheesecake"
+  }
+]

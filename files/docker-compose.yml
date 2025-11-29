@@ -1,0 +1,16 @@
+version: "3.8"
+services:
+  app:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      - ADMIN_TOKEN=${ADMIN_TOKEN:-changeme}
+      - PORT=3000
+      - DB_FILE=/data/orders.db
+    volumes:
+      - data:/app/data
+    restart: unless-stopped
+
+volumes:
+  data:

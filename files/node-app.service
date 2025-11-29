@@ -1,0 +1,15 @@
+[Unit]
+Description=〇〇カフェ Node Orders Service
+After=network.target
+
+[Service]
+Type=simple
+User=node
+WorkingDirectory=/srv/cooqwest-001
+Environment=ADMIN_TOKEN=changeme
+ExecStart=/usr/bin/node /srv/cooqwest-001/server.js
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

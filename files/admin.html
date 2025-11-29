@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <title>注文一覧（管理）</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <style>
+    body{font-family:Arial, sans-serif;padding:20px;background:#f7f7f7}
+    .order{background:white;padding:12px;border-radius:8px;margin-bottom:12px;border:1px solid #eee}
+    pre{white-space:pre-wrap}
+    #fetch-btn{margin-bottom:12px}
+  </style>
+</head>
+<body>
+  <h1>注文一覧（管理）</h1>
+  <p>管理トークンを入力して「取得」を押してください。</p>
+  <input id="token" type="password" placeholder="Admin token" style="padding:8px;width:60%;max-width:320px;">
+  <button id="fetch-btn">取得</button>
+  <div id="orders"></div>
+
+  <script>
+    document.getElementById('fetch-btn').addEventListener('click', async () => {
+      const token = document.getElementById('token').value;
+      if (!token) return alert('トークンを入力してください');
+      try {
+        const res = await fetch('/orders', { headers: { 'X-Admin-Token': token }});
+        if (!res.ok) {
+          const text = await res.text();
+          throw new Error(res.status + ' ' + text);
+        }
+        const orders = await res.json();
+        const container = document.getElementById('orders');
+        container.innerHTML = '';
+        if (!orders.length) container.innerHTML = '<p>注文はまだありません。</p>';
+        orders.forEach((o, i) => {
+          const div = document.createElement('div');
+          div.className = 'order';
+          div.innerHTML = `<strong>#${i+1} — ${o.customer?.name || '不明'} — ${o.received_at || o.created_at || ''}</strong>
+                           <pre>${JSON.stringify(o, null, 2)}</pre>`;
+          container.appendChild(div);
+        });
+      } catch (err) {
+        console.error(err);
+        alert('注文取得に失敗しました: ' + err.message);
+      }
+    });
+  </script>
+</body>
+</html>

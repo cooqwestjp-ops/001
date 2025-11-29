@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>〇〇カフェ - 厨房管理</title>
+  <style>
+    body{font-family:Arial;padding:20px;background:#f7f7f7}
+    h1{text-align:center}
+    .order{background:white;padding:12px;border-radius:8px;margin-bottom:12px;border:1px solid #eee;display:flex;justify-content:space-between;align-items:center}
+    .items{font-weight:600;margin-top:6px}
+    button{padding:8px 12px;border-radius:6px;border:none;cursor:pointer}
+    button.complete{background:#28a745;color:#fff}
+    button.disabled{opacity:.5}
+    #token-area{display:flex;gap:8px;margin-bottom:12px;justify-content:center}
+  </style>
+</head>
+<body>
+  <h1>新しい注文一覧（厨房）</h1>
+  <div id="token-area">
+    <input id="token" placeholder="管理トークン" style="padding:8px;width:300px">
+    <button id="connect">接続</button>
+    <button id="disconnect" style="display:none">切断</button>
+  </div>
+  <div id="status">未接続</div>
+  <div id="orders"></div>
+
+  <script>
+    let ws = null;
+    let token = '';
+    const orders = new Map();
+    const statusEl = document.getElementById('status');
+
+    function setStatus(s){ statusEl.textContent = s; }
+
+    function render(){
+      const container = document.getElementById('orders');
+      container.innerHTML = '';
+      const list = Array.from(orders.values()).sort((a,b)=> new Date(a.received_at||a.created_at) - new Date(b.received_at||b.created_at));
+      if(!list.length){ container.innerHTML = '<p>注文はまだありません。</p>'; return; }
+      list.forEach(order=>{
+        const div=document.createElement('div'); div.className='order';
+        const left=document.createElement('div'); left.style.flex='1';
+        left.innerHTML = `<div><strong>注文ID: ${escape(order.id)}</strong> <small>${escape(order.customer?.name||'不明')}</small></div>
+                          <div class="items">${escape(order.items.map(i=>i.name).join(', '))}</div>
+                          <div>合計: ${Number(order.total||0).toLocaleString()}円</div>`;
+        const right=document.createElement('div');
+        const status=document.createElement('div'); status.textContent = 'ステータス: ' + (order.status||'new');
+        const btn=document.createElement('button'); btn.textContent = order.status==='completed' ? '完了済み' : '完了';
+        btn.className = order.status==='completed'? 'disabled' : 'complete';
+        if(order.status==='completed') btn.disabled = true;
+        btn.addEventListener('click', ()=> { if(order.status!=='completed') markComplete(order.id); });
+        right.appendChild(status); right.appendChild(btn);
+        div.appendChild(left); div.appendChild(right);
+        container.appendChild(div);
+      });
+    }
+
+    function escape(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+    function connect() {
+      token = document.getElementById('token').value.trim();
+      if(!token) return alert('トークンを入力してください');
+      // use subprotocol to send token (browsers set Sec-WebSocket-Protocol)
+      const wsProto = location.protocol === 'https:' ? 'wss' : 'ws';
+      const url = `${wsProto}://${location.host}`;
+      ws = new WebSocket(url, token);
+
+      ws.addEventListener('open', ()=>{ setStatus('WS 接続済み'); document.getElementById('connect').style.display='none'; document.getElementById('disconnect').style.display='inline-block'; });
+      ws.addEventListener('message', e=>{
+        try {
+          const msg = JSON.parse(e.data);
+          if (msg.type === 'orders_snapshot') {
+            (msg.orders||[]).forEach(o=> orders.set(o.id,o));
+          } else if (msg.type === 'order_created' || msg.type === 'order_updated') {
+            orders.set(msg.order.id, msg.order);
+          }
+          render();
+        } catch(err){ console.error('message parse', err, e.data); }
+      });
+      ws.addEventListener('close', ()=>{ setStatus('WS 切断'); ws=null; document.getElementById('connect').style.display='inline-block'; document.getElementById('disconnect').style.display='none'; });
+      ws.addEventListener('error', (err)=>{ console.error('WS error', err); setStatus('WS エラー'); });
+    }
+
+    function disconnect() {
+      if(ws) ws.close();
+      ws = null;
+      orders.clear();
+      render();
+      setStatus('切断済み');
+      document.getElementById('connect').style.display='inline-block';
+      document.getElementById('disconnect').style.display='none';
+    }
+
+    async function markComplete(orderId){
+      try {
+        setStatus('完了中...');
+        const res = await fetch(`/order/${encodeURIComponent(orderId)}/complete`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Admin-Token': token },
+          body: JSON.stringify({ note: '厨房で完了' })
+        });
+        if(!res.ok) throw new Error('status ' + res.status);
+        const updated = await res.json();
+        orders.set(updated.id, updated);
+        render();
+        setStatus('完了しました: ' + orderId);
+      } catch(err) { console.error(err); alert('完了エラー: ' + err.message); setStatus('完了エラー'); }
+    }
+
+    document.getElementById('connect').addEventListener('click', connect);
+    document.getElementById('disconnect').addEventListener('click', disconnect);
+    render();
+  </script>
+</body>
+</html>

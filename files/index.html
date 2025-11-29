@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>〇〇カフェ - モバイルオーダー</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 0; padding: 20px; background: #f9f9f9; }
+    h1 { text-align:center; color:#333; }
+    .menu-item { border:1px solid #ddd; margin:10px 0; padding:10px; background:white; border-radius:8px; display:flex; gap:12px; align-items:center; }
+    .menu-item img { width:120px; height:auto; border-radius:6px; object-fit:cover; }
+    .menu-info { flex:1; }
+    .cart { position: fixed; bottom: 20px; right: 20px; background:#007bff; color:white; padding:10px; border-radius:50px; }
+    .hidden { display:none; }
+    button { background:#28a745; color:white; border:none; padding:8px 12px; border-radius:6px; cursor:pointer; }
+    #checkout { background:#dc3545; width:100%; margin-top:20px; padding:12px; border-radius:6px; }
+  </style>
+</head>
+<body>
+  <h1>〇〇カフェへようこそ！</h1>
+
+  <div id="menu" aria-live="polite"></div>
+
+  <div id="cart" class="cart hidden" role="status" aria-atomic="true">
+    カート: <span id="cart-count">0</span>品 | 合計: <span id="total">0</span>円
+  </div>
+
+  <div id="checkout-area" style="max-width:420px; margin:20px auto;">
+    <button id="checkout" class="hidden">注文を送信（テスト）</button>
+  </div>
+
+  <script>
+    let cart = JSON.parse(localStorage.getItem('cart') || '[]');
+    let menuData = [];
+
+    const menuDiv = document.getElementById('menu');
+    const cartCountEl = document.getElementById('cart-count');
+    const totalEl = document.getElementById('total');
+    const cartDiv = document.getElementById('cart');
+    const checkoutBtn = document.getElementById('checkout');
+
+    fetch('menu.json')
+      .then(res => { if (!res.ok) throw new Error('menu.json を取得できません'); return res.json(); })
+      .then(data => { menuData = Array.isArray(data) ? data : []; displayMenu(); updateCart(); })
+      .catch(err => { menuDiv.innerHTML = '<p>メニューの読み込みに失敗しました。リロードしてください。</p>'; console.error(err); });
+
+    function displayMenu() {
+      menuDiv.innerHTML = '';
+      menuData.forEach(item => {
+        const div = document.createElement('div');
+        div.className = 'menu-item';
+        div.innerHTML = `
+          <img src="${escapeHtml(item.image || '')}" alt="${escapeHtml(item.name)}" onerror="this.src='https://via.placeholder.com/200x150?text=No+Image'">
+          <div class="menu-info">
+            <h3>${escapeHtml(item.name)}</h3>
+            <p>${Number(item.price).toLocaleString()}円</p>
+            <div><button data-id="${item.id}" class="add-btn">カートに追加</button></div>
+          </div>
+        `;
+        menuDiv.appendChild(div);
+      });
+      document.querySelectorAll('.add-btn').forEach(btn => {
+        btn.addEventListener('click', () => addToCart(Number(btn.getAttribute('data-id'))));
+      });
+    }
+
+    function addToCart(id) {
+      const item = menuData.find(m => m.id === id);
+      if (!item) return;
+      cart.push({ id: item.id, name: item.name, price: item.price });
+      saveCart(); updateCart();
+    }
+
+    function saveCart() { localStorage.setItem('cart', JSON.stringify(cart)); }
+
+    function updateCart() {
+      const count = cart.length;
+      const total = cart.reduce((s,i) => s + Number(i.price || 0), 0);
+      cartCountEl.textContent = count;
+      totalEl.textContent = Number(total).toLocaleString();
+      cartDiv.classList.toggle('hidden', count === 0);
+      checkoutBtn.classList.toggle('hidden', count === 0);
+    }
+
+    checkoutBtn.addEventListener('click', async () => {
+      if (cart.length === 0) return alert('カートが空です。');
+      const pickupName = prompt('お名前（ピックアップ用）を入力してください:');
+      if (!pickupName) return alert('お名前が必要です。');
+      const order = {
+        customer: { name: pickupName },
+        items: cart.slice(),
+        total: cart.reduce((s,i) => s + Number(i.price || 0), 0),
+        created_at: new Date().toISOString(),
+        source: 'web'
+      };
+      try {
+        const res = await fetch('/order', { method: 'POST', headers: { 'Content-Type':'application/json' }, body: JSON.stringify(order) });
+        if (!res.ok) throw new Error('注文送信エラー: ' + res.status);
+        alert('注文が送信されました。ありがとうございます！');
+        cart = []; saveCart(); updateCart();
+      } catch (err) {
+        console.error(err); alert('送信エラーが発生しました。もう一度お試しください。');
+      }
+    });
+
+    function escapeHtml(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+  </script>
+</body>
+</html>
